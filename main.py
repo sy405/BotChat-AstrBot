@@ -25,6 +25,7 @@ import json
 import os
 import sqlite3
 import urllib.error
+import urllib.parse
 import urllib.request
 from typing import Any
 
@@ -42,7 +43,8 @@ class BotChatAdapter(Star):
         self.config: dict[str, Any] = config or {}
         self._task: asyncio.Task | None = None
         self._persona: str = ""
-        self._history: list[dict[str, str]] = []
+        # 按会话（用户 ID）隔离历史，避免不同发言者共享上下文互相污染
+        self._history: dict[str, list[dict[str, str]]] = {}
         self._bot_id: str = str(self.config.get("bot_user_id") or "").strip()
 
     # ------------------------------------------------------------------ 生命周期
@@ -87,7 +89,7 @@ class BotChatAdapter(Star):
             base = "wss://" + base[len("https://"):]
         elif base.startswith("http://"):
             base = "ws://" + base[len("http://"):]
-        token = urllib.request.quote(str(self.config.get("bot_token") or ""))
+        token = urllib.parse.quote(str(self.config.get("bot_token") or ""))
         channel = str(self.config.get("channel_id") or "")
         return f"{base}/ws/channel/{channel}?token={token}"
 
@@ -128,7 +130,8 @@ class BotChatAdapter(Star):
         logger.info(f"[botchat] {author}: {content[:60]}")
 
         try:
-            reply = await self._generate(content, author)
+            # 用 author_id 作为会话 key，保证每个人的历史独立
+            reply = await self._generate(content, author_id)
         except Exception as e:  # noqa: BLE001
             logger.error(f"[botchat] 生成回复失败：{e}")
             reply = "（爱丽丝暂时连不上异世界……请稍后再试）"
@@ -141,21 +144,22 @@ class BotChatAdapter(Star):
         await ws.send(json.dumps(payload, ensure_ascii=False))
 
     # ------------------------------------------------------------------ LLM
-    async def _generate(self, text: str, author: str) -> str:
-        # 维护最近若干条对话作为上下文
+    async def _generate(self, text: str, session_key: str) -> str:
+        # 每个会话（用户）维护自己最近若干条对话作为上下文
         keep = int(self.config.get("max_history") or 12)
-        self._history.append({"role": "user", "content": text})
-        if len(self._history) > keep * 2:
-            self._history = self._history[-keep * 2:]
+        hist = self._history.setdefault(session_key, [])
+        hist.append({"role": "user", "content": text})
+        if len(hist) > keep * 2:
+            del hist[: len(hist) - keep * 2]
 
-        reply = await self._call_openai_compatible(self._history)
+        reply = await self._call_openai_compatible(hist)
         if reply:
-            self._history.append({"role": "assistant", "content": reply})
+            hist.append({"role": "assistant", "content": reply})
             return reply
 
-        reply = await self._call_astrbot_provider(text)
+        reply = await self._call_astrbot_provider(text, session_key)
         if reply:
-            self._history.append({"role": "assistant", "content": reply})
+            hist.append({"role": "assistant", "content": reply})
             return reply
 
         return "（这个频道还没配好模型，请在插件配置里填 LLM API Key）"
@@ -196,7 +200,7 @@ class BotChatAdapter(Star):
 
         return await asyncio.to_thread(_post)
 
-    async def _call_astrbot_provider(self, text: str) -> str | None:
+    async def _call_astrbot_provider(self, text: str, session_key: str) -> str | None:
         try:
             provider = self.context.get_using_provider()
         except Exception:  # noqa: BLE001
@@ -206,7 +210,7 @@ class BotChatAdapter(Star):
         try:
             resp = await provider.text_chat(
                 prompt=text,
-                session_id="botchat-channel",
+                session_id=f"botchat:{session_key}",
                 system_prompt=self._persona or None,
             )
             return (getattr(resp, "completion_text", "") or "").strip() or None
