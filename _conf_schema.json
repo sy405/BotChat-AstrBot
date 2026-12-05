@@ -1,0 +1,84 @@
+{
+  "server_url": {
+    "description": "Bot Chat 服务器地址",
+    "type": "string",
+    "hint": "填 http://IP:端口，插件会自动换成 ws:// 去连 WebSocket",
+    "default": "http://127.0.0.1:8765"
+  },
+  "bot_token": {
+    "description": "Bot 的访问令牌",
+    "type": "string",
+    "hint": "在 Bot Chat 服务端用 POST /api/bots 创建 Bot 后拿到的 access_token",
+    "secret": true,
+    "default": ""
+  },
+  "channel_id": {
+    "description": "要接入的频道 ID",
+    "type": "string",
+    "hint": "GET /api/servers/{server_id}/channels 里 id 字段",
+    "default": ""
+  },
+  "bot_user_id": {
+    "description": "Bot 自己的用户 ID",
+    "type": "string",
+    "hint": "用来避免 AI 回复自己的消息；创建 Bot 时返回的 bot_id",
+    "default": ""
+  },
+  "llm_api_base": {
+    "description": "LLM 接口地址",
+    "type": "string",
+    "hint": "OpenAI 兼容接口，例如 https://api.deepseek.com/v1",
+    "default": "https://api.deepseek.com/v1"
+  },
+  "llm_api_key": {
+    "description": "LLM API Key",
+    "type": "string",
+    "hint": "留空则回退到 AstrBot 自己的模型配置",
+    "secret": true,
+    "default": ""
+  },
+  "llm_model": {
+    "description": "模型名称",
+    "type": "string",
+    "default": "deepseek-chat"
+  },
+  "temperature": {
+    "description": "温度（越高越发散）",
+    "type": "float",
+    "default": 0.8
+  },
+  "max_tokens": {
+    "description": "单次回复最大 token 数",
+    "type": "int",
+    "default": 500
+  },
+  "persona_id": {
+    "description": "人设 ID",
+    "type": "string",
+    "hint": "从 AstrBot 数据库按此 ID 读取 system_prompt，例如 alice",
+    "default": "alice"
+  },
+  "persona_db": {
+    "description": "AstrBot 数据库路径（可选）",
+    "type": "string",
+    "hint": "留空则尝试默认路径 /root/astrbot/data/data_v4.db",
+    "default": ""
+  },
+  "persona_prompt": {
+    "description": "直接指定人设提示词（优先级最高）",
+    "type": "text",
+    "hint": "填了就不读数据库，适合单独定制",
+    "default": ""
+  },
+  "max_history": {
+    "description": "保留的对话轮数",
+    "type": "int",
+    "default": 12
+  },
+  "reply_prefix": {
+    "description": "回复前缀",
+    "type": "string",
+    "hint": "会加在每条 AI 回复前面，可留空",
+    "default": ""
+  }
+}
