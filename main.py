@@ -78,6 +78,14 @@ class BotChatAdapter(Star):
                 backoff = 3
             except asyncio.CancelledError:
                 raise
+            except websockets.exceptions.ConnectionClosed as e:  # type: ignore[attr-defined]
+                # 4401 = token 失效/账号被停用；4403 = 不再是频道成员
+                logger.warning(
+                    f"[botchat] WebSocket 被关闭 code={getattr(e, 'code', '?')} "
+                    f"reason={getattr(e, 'reason', '') or '-'}，{backoff}s 后重连"
+                )
+                await asyncio.sleep(backoff)
+                backoff = min(backoff * 2, 60)
             except Exception as e:  # noqa: BLE001
                 logger.warning(f"[botchat] 连接异常：{type(e).__name__}: {e}，{backoff}s 后重连")
                 await asyncio.sleep(backoff)
@@ -89,13 +97,32 @@ class BotChatAdapter(Star):
             base = "wss://" + base[len("https://"):]
         elif base.startswith("http://"):
             base = "ws://" + base[len("http://"):]
-        token = urllib.parse.quote(str(self.config.get("bot_token") or ""))
         channel = str(self.config.get("channel_id") or "")
-        return f"{base}/ws/channel/{channel}?token={token}"
+        mode = self._auth_mode()
+        if mode == "query":
+            # 仅用于 0.1.x 旧服务端；0.2.0 已禁止把长期 JWT 放在 URL
+            token = urllib.parse.quote(str(self.config.get("bot_token") or ""))
+            return f"{base}/ws/channel/{channel}?token={token}"
+        return f"{base}/ws/channel/{channel}"
+
+    def _auth_mode(self) -> str:
+        mode = str(self.config.get("ws_auth_mode") or "header").strip().lower()
+        return mode if mode in ("header", "query") else "header"
+
+    def _ws_headers(self) -> dict[str, str]:
+        token = str(self.config.get("bot_token") or "").strip()
+        return {"Authorization": f"Bearer {token}"} if token else {}
 
     async def _connect_and_listen(self) -> None:
         url = self._ws_url()
-        async with websockets.connect(url, ping_interval=20, open_timeout=15) as ws:
+        headers = self._ws_headers() if self._auth_mode() == "header" else {}
+        connect_kwargs = {"ping_interval": 20, "open_timeout": 15}
+        try:
+            connector = websockets.connect(url, additional_headers=headers or None, **connect_kwargs)
+        except TypeError:
+            # websockets < 14 使用 extra_headers
+            connector = websockets.connect(url, extra_headers=headers or None, **connect_kwargs)
+        async with connector as ws:
             logger.info("[botchat] WebSocket 已连接")
             async for raw in ws:
                 try:

@@ -1,6 +1,6 @@
 name: astrbot_plugin_botchat
 display_name: Bot Chat 接入
 desc: 把 Bot Chat 的一个频道接入 AstrBot，让 AI 以 Bot 身份在频道里收发消息
-version: 0.1.0
+version: 0.2.0
 author: BotChat
 repo: https://github.com/sy405/BotChat-AstrBot

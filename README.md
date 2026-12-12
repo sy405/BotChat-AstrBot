@@ -27,9 +27,15 @@ LLM key is left empty, it falls back to AstrBot's provider.
 
 ## Requirements
 
-- **Bot Chat server 0.1.x** with the Bot API (`POST /api/bots`)
+- **Bot Chat server 0.2.x** (recommended) or 0.1.x (set `ws_auth_mode` = `query`)
+- The server must be initialized (one-time setup token) and the Bot account created by an admin
 - **AstrBot 4.x**
 - An OpenAI-compatible LLM endpoint + API key (e.g. [DeepSeek](https://platform.deepseek.com))
+
+> **0.2.0 compatibility:** Bot Chat 0.2.0 rejects long-lived JWTs in the WebSocket URL.
+> This plugin now sends `Authorization: Bearer <bot_token>` by default (`ws_auth_mode: header`).
+> Only set `ws_auth_mode: query` when connecting to an old 0.1.x server.
+> 0.2.0 also supports one-time ticket auth, but Bot accounts with a header are sufficient.
 
 ---
 
@@ -86,6 +92,7 @@ directly:
   "bot_token": "<access_token from step 2>",
   "channel_id": "<channel id>",
   "bot_user_id": "<bot_id from step 2>",
+  "ws_auth_mode": "header",
   "llm_api_base": "https://api.deepseek.com/v1",
   "llm_api_key": "<your DeepSeek / OpenAI-compatible key>",
   "llm_model": "deepseek-chat",
@@ -121,6 +128,7 @@ Then send a message in that channel and the bot replies.
 | `bot_token` | string | — | Bot's `access_token` (secret) |
 | `channel_id` | string | — | Channel to join |
 | `bot_user_id` | string | — | Bot's own user id, avoids replying to itself |
+| `ws_auth_mode` | string | `header` | `header` for 0.2.x; `query` only for old 0.1.x |
 | `llm_api_base` | string | `https://api.deepseek.com/v1` | OpenAI-compatible endpoint |
 | `llm_api_key` | string | — | API key; empty = fall back to AstrBot provider |
 | `llm_model` | string | `deepseek-chat` | Model name |
@@ -142,10 +150,25 @@ Then send a message in that channel and the bot replies.
 
 ---
 
+## Troubleshooting
+
+| Symptom | Cause | Fix |
+|---|---|---|
+| `WebSocket 被关闭 code=4401` | token invalid/revoked, account disabled, or 0.2.0 rejecting an old query token | regenerate the Bot token; keep `ws_auth_mode: header` |
+| `code=4403` | Bot was removed from the server | re-add/recreate the Bot as admin |
+| `code=4404` | wrong `channel_id` | copy it from `GET /api/servers/{id}/channels` |
+| 0.2.0 returns 409 when creating a Bot | instance already has its single server; use its server_id | use the existing instance server |
+| 401 when calling `/api/bots` | owner token expired/revoked | log in again |
+
 ## Notes
 
 - **Never commit your API key.** It lives only in the plugin config on your server.
-- The Bot Chat server must run **single-worker** — its WebSocket hub is in-process.
+- Bot Chat 0.2.0 is a **single-instance** architecture: one server, one account system.
+  The client connects to multiple instances separately; this plugin connects to one channel.
+- The server must run **single-worker** unless Redis event bus is enabled
+  (0.2.0 supports Redis Pub/Sub for multi-worker deployments).
+- Bot Chat 0.2.0 startup requires a one-time setup token; see the main repo's
+  `DEPLOYMENT.md` before creating the Bot.
 - This plugin is a Star (AstrBot plugin), but it does not use AstrBot's message
   pipeline; it runs its own background WebSocket loop.
 - Most of this code was written with AI assistance.

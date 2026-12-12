@@ -12,6 +12,12 @@
     "secret": true,
     "default": ""
   },
+  "ws_auth_mode": {
+    "description": "WebSocket 认证方式",
+    "type": "string",
+    "hint": "header = 0.2.0 推荐（Authorization 头）；query = 0.1.x 兼容（token 放 URL）",
+    "default": "header"
+  },
   "channel_id": {
     "description": "要接入的频道 ID",
     "type": "string",
